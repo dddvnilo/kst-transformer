@@ -81,6 +81,7 @@ def load_model(checkpoint_path: str, device, students: int):
         dropout=0.0,
         pos_encoding=pos_encoding,
         input_encoder=input_encoder,
+        student_count_input=saved_args.get("student_count_input", False),
     ).to(device)
     model.load_state_dict(state)
     model.eval()

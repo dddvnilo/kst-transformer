@@ -5,6 +5,7 @@ Testovi za KSTTransformer u src/kst/model.py
 import pytest
 import torch
 
+from kst.dataset import MISSING
 from kst.model import KSTTransformer
 
 
@@ -102,7 +103,7 @@ def test_unknown_pos_encoding_raises():
 # "set" ulazni enkoder - studenti kao skup
 # ----------------------------------------------------------------------
 
-def make_set_model(max_items=6):
+def make_set_model(max_items=6, student_count_input=False):
     torch.manual_seed(0)
     model = KSTTransformer(
         max_items=max_items,
@@ -113,6 +114,7 @@ def make_set_model(max_items=6):
         dropout=0.0,
         pos_encoding="none",
         input_encoder="set",
+        student_count_input=student_count_input,
     )
     return model.eval()
 
@@ -174,6 +176,63 @@ def test_set_encoder_padding_does_not_change_output():
         out_padded = model(x_padded, item_counts)
 
     torch.testing.assert_close(out_padded[:, :4, :4], out, atol=1e-5, rtol=1e-5)
+
+
+@pytest.mark.parametrize("student_count_input", [False, True])
+def test_set_encoder_ignores_missing_students(student_count_input):
+    # testovi sa razlicitim brojem studenata u istom batch-u daju isti izlaz kao svaki za sebe
+    model = make_set_model(student_count_input=student_count_input)
+    torch.manual_seed(1)
+    x_small = torch.randint(0, 2, (1, 7, 6)).float()
+    x_large = torch.randint(0, 2, (1, STUDENTS, 6)).float()
+    x_small_padded = torch.cat([x_small, torch.full((1, STUDENTS - 7, 6), float(MISSING))], dim=1)
+
+    with torch.no_grad():
+        out = model(torch.cat([x_small_padded, x_large]))
+        out_small = model(x_small)
+        out_large = model(x_large)
+
+    torch.testing.assert_close(out, torch.cat([out_small, out_large]), atol=1e-5, rtol=1e-5)
+
+
+def test_set_encoder_pair_tables_use_only_students_who_answered_both():
+    # nedostajuci odgovor se ne broji kao netacan: izlaz je isti kao bez tog studenta
+    model = make_set_model(max_items=2)
+    x = torch.tensor([[[1, 1], [1, 0], [0, 0], [1, 1]]]).float()
+    x_missing = torch.cat([x, torch.tensor([[[1, MISSING]]]).float()], dim=1)
+
+    with torch.no_grad():
+        _, scores = model.encode_set(x)
+        _, scores_missing = model.encode_set(x_missing)
+
+    torch.testing.assert_close(scores_missing[:, :, 0, 1], scores[:, :, 0, 1])
+
+
+def test_student_count_input_distinguishes_number_of_students():
+    # isti udeli odgovora, dvostruko vise studenata: razliku vidi samo model kom je dat broj studenata
+    model = make_set_model(student_count_input=True)
+    torch.manual_seed(1)
+    x = torch.randint(0, 2, (2, STUDENTS, 6)).float()
+
+    with torch.no_grad():
+        out = model(x)
+        out_doubled = model(torch.cat([x, x], dim=1))
+
+    assert not torch.allclose(out_doubled, out, atol=1e-4)
+
+
+def test_student_count_input_requires_set_encoder():
+    with pytest.raises(ValueError):
+        KSTTransformer(max_items=6, students=STUDENTS, input_encoder="linear", student_count_input=True)
+
+
+def test_linear_input_encoder_rejects_missing_answers():
+    model = make_model("none")
+    x = torch.randint(0, 2, (2, STUDENTS, 6)).float()
+    x[1, 10:] = MISSING
+
+    with pytest.raises(ValueError):
+        model(x)
 
 
 def test_set_encoder_distinguishes_pairs_with_identical_item_statistics():

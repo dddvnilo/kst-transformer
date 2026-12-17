@@ -34,7 +34,7 @@ def parse_args():
     parser.add_argument("--output",      type=str,   default=None,
                         help="Ime fajla u checkpoints/random_search/ ili puna putanja "
                              "(podrazumevano se izvodi iz rezima i arhitekture: "
-                             "random_search_10items[_lenient|_closure][_<input-encoder>_pos-<pos-encoding>].csv)")
+                             "random_search_10items[_lenient|_closure][_<input-encoder>_pos-<pos-encoding>][_student-count].csv)")
     parser.add_argument("--history",     type=str,   default=None,
                         help="Ime fajla u checkpoints/random_search/ ili puna putanja - koristi se da se izbegnu ponovljene "
                              "kombinacije (podrazumevano se izvodi iz rezima)")
@@ -46,6 +46,8 @@ def parse_args():
                         help="Vrsta pozicionog kodiranja, kao u train.py (default: none)")
     parser.add_argument("--input-encoder", type=str, default="linear", choices=INPUT_ENCODERS,
                         help="Ulazni enkoder, kao u train.py (default: linear - legacy)")
+    parser.add_argument("--student-count-input", action="store_true", default=False,
+                        help="Model dobija i broj studenata, kao u train.py (samo uz --input-encoder set)")
     args = parser.parse_args()
     if args.lenient_loss and args.closure_loss:
         parser.error("--lenient-loss i --closure-loss se medjusobno iskljucuju: lenient izbacuje "
@@ -60,6 +62,8 @@ def parse_args():
     # dobijaju svoj sufiks, da se rezultati sa diplomskog ne bi prepisali.
     if (args.pos_encoding, args.input_encoder) != ("learned", "linear"):
         suffix += f"_{args.input_encoder}_pos-{args.pos_encoding}"
+    if args.student_count_input:
+        suffix += "_student-count"
     if args.output is None:
         args.output = f"random_search_10items{suffix}.csv"
     if args.history is None:
@@ -150,7 +154,8 @@ def run_epoch(model, loader, optimizer, device, max_items, pos_weight, train: bo
 
 def train_trial(hparams, train_loader, val_loader, students, max_items, device, epochs, patience,
                 lenient: bool = False, closure: bool = False,
-                pos_encoding: str = "none", input_encoder: str = "linear"):
+                pos_encoding: str = "none", input_encoder: str = "linear",
+                student_count_input: bool = False):
     model = KSTTransformer(
         max_items=max_items,
         students=students,
@@ -161,6 +166,7 @@ def train_trial(hparams, train_loader, val_loader, students, max_items, device, 
         dropout=hparams["dropout"],
         pos_encoding=pos_encoding,
         input_encoder=input_encoder,
+        student_count_input=student_count_input,
     ).to(device)
 
     optimizer = torch.optim.Adam(model.parameters(), lr=hparams["lr"])
@@ -269,6 +275,7 @@ def main():
             closure=args.closure_loss,
             pos_encoding=args.pos_encoding,
             input_encoder=args.input_encoder,
+            student_count_input=args.student_count_input,
         )
 
         print(f"-> val_loss={best_val_loss:.4f}  (epoha {stopped_epoch})")

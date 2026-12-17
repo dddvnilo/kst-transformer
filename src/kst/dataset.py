@@ -3,18 +3,24 @@ import torch
 from torch.utils.data import Dataset, DataLoader, random_split
 
 
+# Oznaka u X da odgovor ne postoji (0 je netacan odgovor, 1 tacan). Testovi sa manje studenata
+# dopunjavaju se redovima ove vrednosti do najveceg broja studenata u datasetu.
+MISSING = -1
+
+
 class KSTDataset(Dataset):
     """
     Input:  putanja do .npz fajla generisanog sa scripts/generate_dataset.py
     Output: (X, Y, item_count) po sample-u
-        X:          (students, max_items) float32 - binarna response matrica
+        X:          (students, max_items) float32 - response matrica (0, 1 ili MISSING)
         Y:          (max_items, max_items) float32 - adj matrica prerequisita
         item_count: int64 skalar - stvarni broj pitanja (ostalo je padding od nula)
     """
 
     def __init__(self, path: str):
         data = np.load(path)
-        self.X = torch.from_numpy(data["X"]).float()                  # (N, students, max_items)
+        # X ostaje int8, a u float32 se pretvara po uzorku - ceo X bi zauzeo 4x vise memorije
+        self.X = torch.from_numpy(data["X"])                          # (N, students, max_items)
         self.Y = torch.from_numpy(data["Y"]).float()                  # (N, max_items, max_items)
         self.item_counts = torch.from_numpy(data["item_counts"]).long() # (N,)
 
@@ -22,7 +28,7 @@ class KSTDataset(Dataset):
         return len(self.X)
 
     def __getitem__(self, idx: int):
-        return self.X[idx], self.Y[idx], self.item_counts[idx]
+        return self.X[idx].float(), self.Y[idx], self.item_counts[idx]
 
 
 def make_loss_mask(item_counts: torch.Tensor, max_items: int) -> torch.Tensor:

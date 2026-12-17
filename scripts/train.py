@@ -36,6 +36,8 @@ def parse_args():
                         help="Formiranje tokena pitanja. 'linear' (default): legacy Linear(students, d_model), "
                              "broj studenata fiksiran; 'set': studenti kao skup (proseci i 2x2 tabele "
                              "parova), proizvoljan broj studenata")
+    parser.add_argument("--student-count-input", action="store_true", default=False,
+                        help="Model uz odgovore dobija i broj studenata (samo uz --input-encoder set)")
     parser.add_argument("--val-ratio",       type=float, default=0.2)
     parser.add_argument("--test-ratio",      type=float, default=0.1)
     parser.add_argument("--seed",            type=int,   default=42)
@@ -170,6 +172,7 @@ def main():
             dropout=args.dropout,
             pos_encoding=args.pos_encoding,
             input_encoder=args.input_encoder,
+            student_count_input=args.student_count_input,
         ).to(device)
 
         optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)

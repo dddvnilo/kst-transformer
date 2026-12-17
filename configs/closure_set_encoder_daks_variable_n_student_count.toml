@@ -1,0 +1,23 @@
+# Kao closure_set_encoder_daks_variable_n.toml, ali model dobija i broj studenata kao ulaz.
+# Pokretanje: python scripts/train.py --config configs/closure_set_encoder_daks_variable_n_student_count.toml
+
+data = "kst_dataset_2-10items_50-1600students_80k_weighted_daks.npz"
+closure_loss = true
+pos_encoding = "none"
+input_encoder = "set"
+student_count_input = true
+
+epochs = 200
+patience = 200
+batch_size = 128
+lr = 0.000662
+
+d_model = 256
+nhead = 8
+num_layers = 3
+dim_feedforward = 256
+dropout = 0.1
+
+val_ratio = 0.2
+test_ratio = 0.1
+seed = 42

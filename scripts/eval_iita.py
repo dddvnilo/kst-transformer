@@ -14,6 +14,8 @@ Rezultati se cuvaju u checkpoints/eval plots/:
   - "_f1_by_items.png"      : F1 po broju pitanja u testu, za sve 4 metode
   - "_hamming_by_items.png" : Hamming po broju pitanja u testu, za sve 4 metode
   - "_summary.csv"          : sve vrednosti iz tabele
+Ako dataset ima razlicit broj studenata po testu, i:
+  - "_f1_by_students.png", "_hamming_by_students.png", "_by_students.csv"
 
 Primer pokretanja:
   python eval_iita.py
@@ -31,7 +33,7 @@ import torch
 import matplotlib.pyplot as plt
 
 from learning_spaces.kst.iita import iita
-from kst.dataset import make_dataloaders
+from kst.dataset import make_dataloaders, MISSING
 from kst.model import KSTTransformer
 from util.metrics import metrics_closure
 from util.paths import DATA_DIR, CHECKPOINT_DIR, resolve_path
@@ -75,20 +77,24 @@ def parse_args():
     return args
 
 
-def run_iita(X_np: np.ndarray, item_counts_np: np.ndarray, Y_np: np.ndarray, num_samples: int, v: int = 1):
-    """Pokrece IITA nad test uzorcima, vraca listu po-uzorak rezultata (n, f1, hamming)."""
+def run_iita(X_np: np.ndarray, item_counts_np: np.ndarray, student_counts_np: np.ndarray,
+             Y_np: np.ndarray, num_samples: int, v: int = 1):
+    """Pokrece IITA nad test uzorcima, vraca listu po-uzorak rezultata (n, studenti, f1, hamming)."""
     records = []
     skipped = 0
 
     for i in range(num_samples):
         n = int(item_counts_np[i])
-        x      = X_np[i, :, :n]
+        students = int(student_counts_np[i])
+        x      = X_np[i, :students, :n]
         y_true = Y_np[i, :n, :n]
 
         try:
             result = iita(x, v=v)
             impl   = [(a, b) for (a, b) in result['implications'] if a < n and b < n]
-        except Exception:
+        except (Exception, SystemExit):
+            # v=2 i v=3 pozivaju sys.exit kad za neko pitanje nema nijednog kontraprimera, sto se
+            # desava na testovima sa malo studenata
             skipped += 1
             continue
 
@@ -98,20 +104,20 @@ def run_iita(X_np: np.ndarray, item_counts_np: np.ndarray, Y_np: np.ndarray, num
             pred_adj[a][b] = 1.0
 
         f1, hamming = metrics_closure(pred_adj, y_true, n)
-        records.append((n, f1, hamming))
+        records.append((n, students, f1, hamming))
 
         if (i + 1) % 50 == 0:
             print(f"  IITA v={v}: {i + 1}/{num_samples}")
 
     if skipped:
-        print(f"  Preskoceno uzoraka (IITA greska): {skipped}")
+        print(f"  Preskoceno uzoraka (IITA greska): {skipped} - ne ulaze u prosek za v={v}")
 
     return records
 
 
 def run_transformer(model, X: torch.Tensor, Y: torch.Tensor, item_counts: torch.Tensor,
-                    device, batch_size: int):
-    """Pokrece transformer na svim uzorcima, vraca listu po-uzorak rezultata (n, f1, hamming)."""
+                    student_counts: torch.Tensor, device, batch_size: int):
+    """Pokrece transformer na svim uzorcima, vraca listu po-uzorak rezultata (n, studenti, f1, hamming)."""
     model.eval()
     all_pred, all_target, all_ic = [], [], []
 
@@ -139,7 +145,7 @@ def run_transformer(model, X: torch.Tensor, Y: torch.Tensor, item_counts: torch.
         pred_adj = (all_pred[i, :n, :n] > 0).astype(np.float32)
         true_adj = all_target[i, :n, :n]
         f1, hamming = metrics_closure(pred_adj, true_adj, n)
-        records.append((n, f1, hamming))
+        records.append((n, int(student_counts[i]), f1, hamming))
 
     return records
 
@@ -147,17 +153,17 @@ def run_transformer(model, X: torch.Tensor, Y: torch.Tensor, item_counts: torch.
 def aggregate_overall(records):
     """records -> (mean_f1, mean_hamming)."""
     arr = np.array(records)
-    return float(arr[:, 1].mean()), float(arr[:, 2].mean())
+    return float(arr[:, 2].mean()), float(arr[:, 3].mean())
 
 
-def aggregate_by_items(records):
-    """records -> (f1_by_n, hamming_by_n) dict-ovi."""
-    by_n = defaultdict(list)
-    for n, f1, hamming in records:
-        by_n[n].append((f1, hamming))
-    f1_by_n      = {n: float(np.mean([v[0] for v in vals])) for n, vals in by_n.items()}
-    hamming_by_n = {n: float(np.mean([v[1] for v in vals])) for n, vals in by_n.items()}
-    return f1_by_n, hamming_by_n
+def aggregate_by(records, key: int):
+    """records -> (f1, hamming) dict-ovi po vrednosti kolone `key`: 0 = broj pitanja, 1 = broj studenata."""
+    groups = defaultdict(list)
+    for record in records:
+        groups[record[key]].append(record[2:])
+    f1_by      = {k: float(np.mean([v[0] for v in vals])) for k, vals in groups.items()}
+    hamming_by = {k: float(np.mean([v[1] for v in vals])) for k, vals in groups.items()}
+    return f1_by, hamming_by
 
 
 def print_overall_table(rows):
@@ -176,6 +182,17 @@ def save_summary_csv(save_path, rows):
         writer.writerow(["metod", "f1", "hamming", "vreme_s"])
         for method, f1, hamming, elapsed in rows:
             writer.writerow([method, f"{f1:.4f}", f"{hamming:.4f}", f"{elapsed:.1f}"])
+
+
+def save_by_students_csv(save_path, f1_by_method, hamming_by_method):
+    """*_by_method: dict metod -> dict broj studenata -> vrednost."""
+    with open(save_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["metod", "studenti", "f1", "hamming"])
+        for method, f1_by in f1_by_method.items():
+            for students in sorted(f1_by):
+                writer.writerow([method, students, f"{f1_by[students]:.4f}",
+                                 f"{hamming_by_method[method][students]:.4f}"])
 
 
 def plot_overall_table(rows, title, save_path):
@@ -210,8 +227,8 @@ def plot_overall_table(rows, title, save_path):
     plt.close(fig)
 
 
-def plot_metric_by_items(data_by_method, metric_label, title, save_path):
-    """data_by_method: dict metod -> dict n -> vrednost."""
+def plot_metric_by(data_by_method, x_label, metric_label, title, save_path):
+    """data_by_method: dict metod -> dict n -> vrednost; n je broj pitanja ili broj studenata."""
     methods = list(data_by_method.keys())
     all_ns  = sorted(set(n for d in data_by_method.values() for n in d.keys()))
     x       = np.arange(len(all_ns))
@@ -226,7 +243,7 @@ def plot_metric_by_items(data_by_method, metric_label, title, save_path):
 
     ax.set_xticks(x)
     ax.set_xticklabels([str(n) for n in all_ns])
-    ax.set_xlabel("Broj pitanja")
+    ax.set_xlabel(x_label)
     ax.set_ylabel(metric_label)
     ax.set_ylim(0, 1)
     ax.set_title(title, color=INK, fontweight="bold")
@@ -275,7 +292,8 @@ def main():
     Y_sub  = Y_all[:n]
     ic_sub = ic_all[:n]
 
-    _, students, max_items = X_sub.shape
+    _, max_students, max_items = X_sub.shape
+    student_counts = (X_sub != MISSING).any(dim=2).sum(dim=1)
 
     print(f"\n{'='*55}")
     print(f"  Evaluacija: IITA vs KST Transformer")
@@ -289,7 +307,7 @@ def main():
     for v in [1, 2, 3]:
         print(f"Pokrecem IITA (v={v})...")
         t0 = time.perf_counter()
-        records = run_iita(X_sub.numpy(), ic_sub.numpy(), Y_sub.numpy(), n, v=v)
+        records = run_iita(X_sub.numpy(), ic_sub.numpy(), student_counts.numpy(), Y_sub.numpy(), n, v=v)
         elapsed = time.perf_counter() - t0
         method_records[f"IITA (v={v})"] = (records, elapsed)
         print(f"  -> gotovo za {elapsed:.1f}s\n")
@@ -300,7 +318,7 @@ def main():
 
     model = KSTTransformer(
         max_items=max_items,
-        students=students,
+        students=max_students,
         d_model=saved_args.get("d_model"),
         nhead=saved_args.get("nhead"),
         num_encoder_layers=saved_args.get("num_layers"),
@@ -310,11 +328,12 @@ def main():
         # kodiranje i legacy linear ulazni enkoder
         pos_encoding=saved_args.get("pos_encoding", "learned"),
         input_encoder=saved_args.get("input_encoder", "linear"),
+        student_count_input=saved_args.get("student_count_input", False),
     ).to(device)
     model.load_state_dict(checkpoint["model_state"])
 
     t0 = time.perf_counter()
-    tr_records = run_transformer(model, X_sub, Y_sub, ic_sub, device, args.batch_size)
+    tr_records = run_transformer(model, X_sub, Y_sub, ic_sub, student_counts, device, args.batch_size)
     tr_elapsed = time.perf_counter() - t0
     method_records["KST Transformer"] = (tr_records, tr_elapsed)
     print(f"  -> gotovo za {tr_elapsed:.1f}s\n")
@@ -330,27 +349,38 @@ def main():
         f1, hamming = aggregate_overall(records)
         overall_rows.append((method, f1, hamming, elapsed))
 
-        f1_by_n, ham_by_n = aggregate_by_items(records)
-        f1_by_method[method]  = f1_by_n
-        ham_by_method[method] = ham_by_n
+        f1_by_method[method], ham_by_method[method] = aggregate_by(records, key=0)
 
     plot_overall_table(
         overall_rows,
         f"IITA vs KST Transformer - {LABEL}",
         os.path.join(args.output_dir, f"iita_comparison_{stem}_overall.png"),
     )
-    plot_metric_by_items(
-        f1_by_method, "F1 score",
+    plot_metric_by(
+        f1_by_method, "Broj pitanja", "F1 score",
         f"F1 po broju pitanja - {LABEL}",
         os.path.join(args.output_dir, f"iita_comparison_{stem}_f1_by_items.png"),
     )
-    plot_metric_by_items(
-        ham_by_method, "Hamming loss",
+    plot_metric_by(
+        ham_by_method, "Broj pitanja", "Hamming loss",
         f"Hamming loss po broju pitanja - {LABEL}",
         os.path.join(args.output_dir, f"iita_comparison_{stem}_hamming_by_items.png"),
     )
     print_overall_table(overall_rows)
     print(f"  Sacuvano: iita_comparison_{stem}_{{overall,f1_by_items,hamming_by_items}}.png")
+
+    if len(student_counts.unique()) > 1:
+        f1_by_method  = {}
+        ham_by_method = {}
+        for method, (records, _) in method_records.items():
+            f1_by_method[method], ham_by_method[method] = aggregate_by(records, key=1)
+        prefix = os.path.join(args.output_dir, f"iita_comparison_{stem}")
+        plot_metric_by(f1_by_method, "Broj studenata", "F1 score",
+                       f"F1 po broju studenata - {LABEL}", f"{prefix}_f1_by_students.png")
+        plot_metric_by(ham_by_method, "Broj studenata", "Hamming loss",
+                       f"Hamming loss po broju studenata - {LABEL}", f"{prefix}_hamming_by_students.png")
+        save_by_students_csv(f"{prefix}_by_students.csv", f1_by_method, ham_by_method)
+        print(f"  Sacuvano: iita_comparison_{stem}_{{f1_by_students,hamming_by_students}}.png, _by_students.csv")
 
     summary_path = os.path.join(args.output_dir, f"iita_comparison_{stem}_summary.csv")
     save_summary_csv(summary_path, overall_rows)
