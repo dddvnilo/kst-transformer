@@ -5,6 +5,7 @@ i generisanje sintetickog dataseta.
 
 import numpy as np
 
+from kst.dataset import MISSING
 from util.generate_dataset_util import (
     ERROR_RATES,
     transitive_closure,
@@ -129,8 +130,8 @@ def test_generate_dataset_adj_is_closure_with_equivalent_items(monkeypatch):
 
     monkeypatch.setattr("util.generate_dataset_util.random_quasi_order", lambda items: fixed)
 
-    _, adj_matrices, item_counts, _ = generate_dataset(
-        num_samples=3, max_items=3, min_items=3, student_size=10,
+    _, adj_matrices, _, _, _ = generate_dataset(
+        num_samples=3, max_items=3, min_items=3, student_sizes=[10],
     )
 
     expected = np.zeros((3, 3), dtype=np.int8)
@@ -153,8 +154,8 @@ def test_generate_dataset_error_rate_is_shared_and_from_study(monkeypatch):
     monkeypatch.setattr("util.generate_dataset_util.simu", fake_simu)
 
     np.random.seed(0)
-    responses, _, _, error_rates = generate_dataset(
-        num_samples=30, max_items=4, min_items=2, student_size=5,
+    responses, _, _, _, error_rates = generate_dataset(
+        num_samples=30, max_items=4, min_items=2, student_sizes=[5],
     )
 
     assert len(captured) == len(error_rates) == len(responses) == 30
@@ -162,6 +163,23 @@ def test_generate_dataset_error_rate_is_shared_and_from_study(monkeypatch):
         assert ce_val == lg_val == tau
         assert tau in ERROR_RATES
     assert all(r.shape == (5, 4) for r in responses)
+
+
+def test_generate_dataset_pads_missing_students():
+    # X ima max(student_sizes) redova: prvih student_count su odgovori 0/1, ostali su MISSING
+    sizes = [5, 10, 20]
+    np.random.seed(0)
+    responses, _, item_counts, student_counts, _ = generate_dataset(
+        num_samples=60, max_items=4, min_items=2, student_sizes=sizes,
+    )
+
+    assert set(student_counts) == set(sizes)
+    for r, n_items, n_students in zip(responses, item_counts, student_counts):
+        assert r.shape == (20, 4)
+        assert r.dtype == np.int8
+        assert np.isin(r[:n_students], (0, 1)).all()
+        assert (r[:n_students, n_items:] == 0).all()
+        assert (r[n_students:] == MISSING).all()
 
 
 # ----------------------------------------------------------------------

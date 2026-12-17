@@ -2,7 +2,8 @@ from contextlib import contextmanager
 
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
+
+from kst.dataset import MISSING
 
 
 @contextmanager
@@ -31,10 +32,14 @@ POS_ENCODINGS = ("learned", "none")
 #             pa model prima proizvoljan broj studenata i invarijantan je na njihov redosled.
 INPUT_ENCODERS = ("linear", "set")
 
+# Broj studenata N ulazi u model kao log(N / STUDENT_COUNT_SCALE). Konstanta je oko geometrijske
+# sredine opsega 50-1600 u datasetu, pa je ulaz priblizno centriran oko nule.
+STUDENT_COUNT_SCALE = 300
+
 
 class KSTTransformer(nn.Module):
     """
-    Input:  (batch, students, items)  - binarna response matrica
+    Input:  (batch, students, items)  - response matrica (0, 1; uz "set" i MISSING)
     Output: (batch, items, items)     - adj matrica prerequisita (logiti, bez sigmoida)
     """
 
@@ -49,6 +54,7 @@ class KSTTransformer(nn.Module):
         dropout: float = 0.1,
         pos_encoding: str = "learned",
         input_encoder: str = "linear",
+        student_count_input: bool = False,
     ):
         """
         :param max_items:          maksimalan broj pitanja (= veličina adj matrice); ogranicava
@@ -62,6 +68,7 @@ class KSTTransformer(nn.Module):
         :param dropout:            dropout stopa
         :param pos_encoding:       vrsta pozicionog kodiranja, jedna od POS_ENCODINGS
         :param input_encoder:      ulazni enkoder, jedan od INPUT_ENCODERS
+        :param student_count_input: da li model uz odgovore dobija i broj studenata (samo uz "set")
         """
         super().__init__()
 
@@ -71,12 +78,15 @@ class KSTTransformer(nn.Module):
             raise ValueError(f"input_encoder mora biti jedno od {INPUT_ENCODERS}, dobijeno: {input_encoder!r}")
         if input_encoder == "linear" and students is None:
             raise ValueError("legacy input_encoder='linear' zahteva broj studenata (students)")
+        if student_count_input and input_encoder != "set":
+            raise ValueError("student_count_input zahteva input_encoder='set'")
 
         self.max_items = max_items
         self.d_model = d_model
         self.nhead = nhead
         self.pos_encoding = pos_encoding
         self.input_encoder = input_encoder
+        self.student_count_input = student_count_input
 
         # ------------------------------------------------------------------
         # 1. Ulazni enkoder - formiranje tokena pitanja
@@ -97,6 +107,10 @@ class KSTTransformer(nn.Module):
             # Nasumicna inicijalizacija: sa nulama bi S na pocetku bio 0 i parovi se ne bi
             # razlikovali.
             self.pair_coef = nn.Parameter(torch.randn(nhead, 2, 2))
+            # Iz udela se ne vidi koliko su pouzdani: 4% od 50 studenata su 2 studenta, a 4% od
+            # 1600 su 64. Zato se broj studenata opciono dodaje na token svakog pitanja.
+            if student_count_input:
+                self.student_count_projection = nn.Linear(1, d_model)
 
         # ------------------------------------------------------------------
         # 2. Positional Encoding
@@ -139,27 +153,33 @@ class KSTTransformer(nn.Module):
 
     def encode_set(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """
-        "set" ulazni enkoder. Sve velicine su proseci preko studenata, pa ne zavise ni od broja
-        ni od redosleda studenata.
+        "set" ulazni enkoder. Sve velicine su udeli medju postojecim odgovorima, pa ne zavise od
+        redosleda studenata ni od broja redova kojima je test dopunjen (MISSING).
 
-        :param x: (batch, students, items) - binarna response matrica
+        :param x: (batch, students, items) - response matrica (0, 1 ili MISSING)
         :return:  tokeni pitanja (batch, items, d_model) i matrica parova S (batch, nhead, items, items)
         """
-        students = x.shape[1]
-
-        # One-hot odgovora: (batch, students, items, 2), poslednja osa je odgovor a iz {0, 1}
-        answers = F.one_hot(x.long(), num_classes=2).to(x.dtype)
+        # One-hot odgovora: (batch, students, items, 2), poslednja osa je odgovor a iz {0, 1}.
+        # MISSING daje (0, 0), pa se taj odgovor nigde ne broji.
+        answers = torch.stack([x == 0, x == 1], dim=-1).to(x.dtype)
 
         # Udeo studenata sa odgovorom a na pitanje i: P_i(a), oblik (batch, items, 2)
-        item_tables = answers.mean(dim=1)
+        item_tables = answers.sum(dim=1)
+        item_tables = item_tables / item_tables.sum(dim=-1, keepdim=True).clamp(min=1)
 
         # Token pitanja: t_i = sum_a P_i(a) * E[a] -> (batch, items, d_model)
         tokens = item_tables @ self.answer_embedding.weight
 
-        # 2x2 tabela po paru pitanja - udeo studenata sa odgovorom a na i i b na j:
-        # P_ij(a, b), oblik (batch, items, items, 2, 2). Isti student s za oba pitanja cuva vezu
-        # medju odgovorima istog studenta.
-        pair_tables = torch.einsum("bsia,bsjc->bijac", answers, answers) / students
+        if self.student_count_input:
+            students = (x != MISSING).any(dim=2).sum(dim=1).clamp(min=1)               # (batch,)
+            log_students = torch.log(students / STUDENT_COUNT_SCALE).to(x.dtype)
+            tokens = tokens + self.student_count_projection(log_students[:, None, None])
+
+        # 2x2 tabela po paru pitanja - udeo studenata sa odgovorom a na i i b na j, medju onima
+        # koji su odgovorili na oba: P_ij(a, b), oblik (batch, items, items, 2, 2). Isti student s
+        # za oba pitanja cuva vezu medju odgovorima istog studenta.
+        pair_tables = torch.einsum("bsia,bsjc->bijac", answers, answers)
+        pair_tables = pair_tables / pair_tables.sum(dim=(-2, -1), keepdim=True).clamp(min=1)
 
         # Matrica parova po glavi: S[h, i, j] = sum_ab P_ij(a, b) * c[h, a, b]
         pair_scores = torch.einsum("bijac,hac->bhij", pair_tables, self.pair_coef)
@@ -176,6 +196,9 @@ class KSTTransformer(nn.Module):
 
         pair_scores = None
         if self.input_encoder == "linear":
+            if (x == MISSING).any():
+                raise ValueError("input_encoder='linear' zahteva isti broj studenata u svim testovima, "
+                                 "bez nedostajucih odgovora - koristiti 'set'")
             # Legacy: (batch, students, items) -> (batch, items, students)
             # Svako pitanje je sada vektor duzine `students` -> pitanja su ulazni tokeni
             # Projection: (batch, items, students) -> (batch, items, d_model)

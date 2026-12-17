@@ -1,6 +1,8 @@
 import numpy as np
 from learning_spaces.kst import simu
 
+from kst.dataset import MISSING
+
 
 # Parametri iz Sargin (2009), disertacija "Data Analysis Methods in Knowledge Space Theory",
 # sek. 3.4.1, str. 32-34 (prva simulaciona studija, Sargin & Unlu 2009a).
@@ -116,7 +118,7 @@ def generate_dataset(
     num_samples: int,
     max_items: int,
     min_items: int,
-    student_size: int,
+    student_sizes: list[int],
     weighted: bool = False,
 ):
     """
@@ -126,19 +128,23 @@ def generate_dataset(
       - nasumično bira broj pitanja iz [min_items, max_items] (uniformno ili tezinski)
       - generise slucajan kvazi-poredak (random_quasi_order)
       - bira stopu greske tau iz ERROR_RATES; careless error = lucky guess = tau
+      - bira broj studenata uniformno iz `student_sizes`
       - simulira response matricu studenata (simu)
-      - padduje response matricu na `max_items` kolona
+      - padduje response matricu nulama na `max_items` kolona, a redovima MISSING na
+        max(student_sizes) studenata
       - adj matrica sadrzi PUNO TRANZITIVNO ZATVORENJE (Hasse dijagram nije jednoznacan kad
         postoje ekvivalentna pitanja)
 
     Return:
-        responses:    list of np.array oblika (student_size, max_items)
-        adj_matrices: list of np.array oblika (max_items, max_items)
-        item_counts:  list of int - stvarni broj pitanja u svakom primeru
-        error_rates:  list of float - stopa greske tau u svakom primeru
+        responses:      list of np.array oblika (max(student_sizes), max_items)
+        adj_matrices:   list of np.array oblika (max_items, max_items)
+        item_counts:    list of int - stvarni broj pitanja u svakom primeru
+        student_counts: list of int - stvarni broj studenata u svakom primeru
+        error_rates:    list of float - stopa greske tau u svakom primeru
     """
 
     pad_to = max_items
+    max_students = max(student_sizes)
 
     item_range = list(range(min_items, max_items + 1))
     if weighted:
@@ -150,11 +156,13 @@ def generate_dataset(
     responses = []
     adj_matrices = []
     item_counts = []
+    student_counts = []
     error_rates = []
 
     for idx in range(num_samples):
         n_items = int(np.random.choice(item_range, p=probs))
         tau = float(np.random.choice(ERROR_RATES))
+        n_students = int(np.random.choice(student_sizes))
 
         # simu ocekuje tranzitivno zatvorenu relaciju - random_quasi_order je vec vraca takvu
         impl_closed = random_quasi_order(n_items)
@@ -162,7 +170,7 @@ def generate_dataset(
         try:
             result = simu(
                 items=n_items,
-                size=student_size,
+                size=n_students,
                 ce=tau,
                 lg=tau,
                 delta=0.0,       # delta nije relevantna kad prosledjujemo imp
@@ -171,15 +179,13 @@ def generate_dataset(
         except Exception:
             continue
 
-        response = result['dataset']  # (student_size, n_items)
+        response = np.full((max_students, pad_to), MISSING, dtype=np.int8)
+        response[:n_students] = 0
+        response[:n_students, :n_items] = result['dataset']  # (n_students, n_items)
 
         adj = np.zeros((n_items, n_items), dtype=np.int8)
         for (pre, item) in impl_closed:
             adj[pre][item] = 1
-
-        if n_items < pad_to:
-            pad_cols = np.zeros((student_size, pad_to - n_items), dtype=np.int8)
-            response = np.hstack([response, pad_cols])
 
         full_adj = np.zeros((pad_to, pad_to), dtype=np.int8)
         full_adj[:n_items, :n_items] = adj
@@ -187,13 +193,14 @@ def generate_dataset(
         responses.append(response)
         adj_matrices.append(full_adj)
         item_counts.append(n_items)
+        student_counts.append(n_students)
         error_rates.append(tau)
 
         log_step = max(1, num_samples // 10)
         if (idx + 1) % log_step == 0:
             print(f"  Generisano {idx + 1}/{num_samples} primera")
 
-    return responses, adj_matrices, item_counts, error_rates
+    return responses, adj_matrices, item_counts, student_counts, error_rates
 
 
 # LEGACY - generator dataseta sa diplomskog, ne koristi se (zamenjen sa generate_dataset).
