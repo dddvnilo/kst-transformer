@@ -145,7 +145,10 @@ def main():
 
     # Implikacije iz adjacency matrice
     pred_imp = {(i, j) for i in range(N_ITEMS) for j in range(N_ITEMS) if adj[i, j] > 0}
-    true_set = set(map(tuple, TRUE_IMP))
+    # Model treniran na zatvorenju predvidja i tranzitivne veze, pa se sa zatvorenjem i poredi;
+    # stariji modeli (strict, lenient) predvidjaju Hasse dijagram
+    closure = checkpoint.get("args", {}).get("closure_loss", False)
+    true_set = set(transitive_closure(TRUE_IMP, N_ITEMS) if closure else TRUE_IMP)
 
     # Prikaz verovatnoca
     print("Matrica verovatnoca (i -> j znaci j zahteva i kao prerequisit):")
