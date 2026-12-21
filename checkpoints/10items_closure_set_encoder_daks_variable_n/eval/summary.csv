@@ -1,0 +1,5 @@
+metod,f1,hamming,vreme_s
+IITA (v=1),0.8380,0.0916,93.4
+IITA (v=2),0.8371,0.0900,94.5
+IITA (v=3),0.6899,0.1790,86.5
+KST Transformer,0.9631,0.0146,3.9
