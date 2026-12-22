@@ -1,0 +1,25 @@
+% !TEX root = ../prezentacija.tex
+% Struktura znanja polaznog primera: sedam stanja poredjanih po inkluziji
+% Preuzeto iz prezentacije sa odbrane (pisanje diplomskog/prezentacija/slike/struktura.tex).
+\begin{tikzpicture}[
+    box/.style = {draw, rectangle, minimum height = 6.5mm, inner sep = 3pt},
+    ->, >= Stealth, thick,
+    x = 22mm, y = 13mm
+  ]
+  \node[box] (e)    at (0, 1) {$\emptyset$};
+  \node[box] (a)    at (1, 2) {$\{a\}$};
+  \node[box] (b)    at (1, 0) {$\{b\}$};
+  \node[box] (ab)   at (2, 2) {$\{a,b\}$};
+  \node[box] (bc)   at (2, 0) {$\{b,c\}$};
+  \node[box] (abc)  at (3, 1) {$\{a,b,c\}$};
+  \node[box] (abcd) at (4, 1) {$\{a,b,c,d\}$};
+
+  \draw (e)   -- (a);
+  \draw (e)   -- (b);
+  \draw (a)   -- (ab);
+  \draw (b)   -- (ab);
+  \draw (b)   -- (bc);
+  \draw (ab)  -- (abc);
+  \draw (bc)  -- (abc);
+  \draw (abc) -- (abcd);
+\end{tikzpicture}

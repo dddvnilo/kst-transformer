@@ -1,0 +1,610 @@
+% Prezentacija projekta KST Transformer (master, predmet iz teorije prostora znanja)
+% Prevodjenje:  pdflatex prezentacija.tex   (dva puta, zbog broja slajdova u podnozju)
+%
+% Rezultati se upisuju SAMO u rezultati.tex. Dok se ne upisu, na slajdovima stoji crveno DODAJ.
+% Plan, izvori brojeva i otvorena pitanja: presentation_misc.md
+%
+% Preambula je preuzeta iz prezentacije sa odbrane (pisanje diplomskog/prezentacija/).
+
+\documentclass[aspectratio=169, 11pt]{beamer}
+\usetheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[serbian]{babel}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, matrix}
+% Beamer u svaku stranu upisuje /Trans << /S /R >>. Efekat je "Replace", dakle nikakav,
+% ali neki citaci u rezimu prezentacije zbog tog zapisa sakriju stranu dok je ne iscrtaju,
+% pa se pri prelasku vidi crn ekran. beamerbaseframe.sty:70 postavlja
+% \hypersetup{pdfpagetransition=R} na pocetku SVAKOG okvira, pa se gasi sam kljuc.
+\makeatletter
+\define@key{Hyp}{pdfpagetransition}{\gdef\@pdfpagetransition{}}
+\makeatother
+
+\usepackage{appendixnumberbeamer}
+\usepackage{pgfplots}
+\pgfplotsset{compat = 1.18}
+\usepgfplotslibrary{groupplots}
+
+% ---------------------------------------------------------------- boje metoda
+% Iste kao u scripts/eval_iita.py; model je taman, da se izdvoji od varijanti IITA.
+\definecolor{bojaIITAa}{HTML}{2A78D6}   % IITA v=1
+\definecolor{bojaIITAb}{HTML}{EB6834}   % IITA v=2
+\definecolor{bojaIITAc}{HTML}{1BAF7A}   % IITA v=3
+\definecolor{bojaModel}{HTML}{222222}
+\tikzset{
+  krivaIITAa/.style = {bojaIITAa, line width = 0.8pt, mark = *, mark size = 1.3pt},
+  krivaIITAb/.style = {bojaIITAb, line width = 0.8pt, mark = square*, mark size = 1.2pt},
+  krivaIITAc/.style = {bojaIITAc, line width = 0.8pt, mark = triangle*, mark size = 1.5pt},
+  krivaModel/.style = {bojaModel, line width = 1.4pt, mark = *, mark size = 1.6pt},
+}
+
+% ---------------------------------------------------------------- rezultati
+% \postavi{kljuc}{vrednost} upisuje rezultat (u rezultati.tex), \rez{kljuc} ga ispisuje.
+% Nepostavljen kljuc se ispisuje kao crveno DODAJ.
+\newcommand{\DODAJ}[1][]{\textcolor{red}{\textbf{DODAJ\ifx\relax#1\relax\else{} #1\fi}}}
+\newcommand{\postavi}[2]{\expandafter\def\csname rez:#1\endcsname{#2}}
+\newcommand{\rez}[1]{\ifcsname rez:#1\endcsname\csname rez:#1\endcsname\else\DODAJ\fi}
+% \akoRez{kljuc}{ako je postavljen}{ako nije}
+\newcommand{\akoRez}[3]{\ifcsname rez:#1\endcsname#2\else#3\fi}
+% Kriva iz kljuca sa koordinatama; nepostavljen kljuc se preskace.
+\newcommand{\rezKriva}[2]{%
+  \ifcsname rez:#2\endcsname
+    \edef\rezKoordinate{\csname rez:#2\endcsname}%
+    \expandafter\rezKrivaPomocna\expandafter{\rezKoordinate}{#1}%
+  \fi}
+\newcommand{\rezKrivaPomocna}[2]{\addplot[#2] coordinates {#1};}
+% Crveni isprekidani okvir na mestu grafika koji jos nema podatke.
+\newcommand{\dodajBlok}[3]{%
+  \begin{tikzpicture}
+    \node[draw = red, dashed, thick, text width = #1, minimum height = #2, align = center]
+         {\DODAJ[REZULTATE]\\[1.5mm]\footnotesize #3};
+  \end{tikzpicture}}
+
+\input{rezultati}
+
+% ---------------------------------------------------------------- naslov
+\title{Transformer model za izvođenje relacije preduslova\\iz odgovora ispitanika}
+\author{Danilo Drobnjak}
+\institute{\small Fakultet tehničkih nauka, Novi Sad}
+\date{}
+
+\begin{document}
+
+% ================================================================ 1
+\begin{frame}[plain]
+  \titlepage
+\end{frame}
+
+% ================================================================ 2  KST 1/2
+\begin{frame}{Teorija prostora znanja}
+  \begin{itemize}
+    \item \textbf{Domen} $Q$ je skup pitanja testa.
+    \item \textbf{Stanje znanja} $K \subseteq Q$ je skup pitanja koja je ispitanik
+          \emph{savladao}. Znanje se opisuje time \textbf{šta} je savladano, a ne koliko.
+    \item \textbf{Struktura znanja} $\mathcal{K}$ je skup svih mogućih stanja, uz $\emptyset$ i
+          $Q$. Ako je zatvorena za uniju, to je \textbf{prostor znanja}.
+    \item Nisu sve kombinacije savladanih pitanja moguće: od 16 podskupova domena
+          $Q = \{a,b,c,d\}$ samo 7 su stanja.
+  \end{itemize}
+
+  \vfill
+  \begin{center}
+    \scalebox{0.78}{\input{slike/struktura}}
+  \end{center}
+  \vfill
+\end{frame}
+
+% ================================================================ 3  KST 2/2
+\begin{frame}{Relacija preduslova}
+  \begin{columns}[T]
+    \begin{column}{0.26\textwidth}
+      \centering
+      \vspace{2mm}
+      \scalebox{0.9}{\input{slike/hasse}}
+
+      \vspace{3mm}
+      {\footnotesize Haseov dijagram relacije na $Q = \{a,b,c,d\}$}
+    \end{column}
+    \begin{column}{0.72\textwidth}
+      \begin{itemize}
+        \item $i \sqsubseteq j$: ko je savladao $j$, savladao je i $i$. U literaturi se zove i
+              \emph{surmise relation}.
+        \item Relacija je \textbf{kvazi-poredak}, dakle refleksivna i tranzitivna. Dozvoljena
+              su \textbf{ekvivalentna pitanja}: $i \sqsubseteq j$ i $j \sqsubseteq i$.
+        \item Relacija određuje stanja:
+              $$K \in \mathcal{K} \iff \bigl(\, i \sqsubseteq j \ \wedge\ j \in K
+                \ \Rightarrow\ i \in K \,\bigr)$$
+              $\{c\}$ nije stanje (sadrži $c$ bez $b$), a ni $\{a,d\}$ (sadrži $d$ bez $c$).
+        \item \textbf{Birkhofova teorema:} kvazi-poreci na $Q$ i prostori znanja zatvoreni za
+              uniju i presek su u obostrano jednoznačnoj korespondenciji.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+
+  \vfill
+  \begin{block}{}
+    Dovoljno je izvesti relaciju preduslova --- prostor znanja sledi iz nje.
+  \end{block}
+\end{frame}
+
+% ================================================================ 4  BLIM
+\begin{frame}{Osnovni model lokalne nezavisnosti (BLIM)}
+  Stanje znanja se ne vidi. Vidi se \textbf{obrazac odgovora} $R \subseteq Q$, skup pitanja na
+  koja je ispitanik tačno odgovorio.
+
+  \vspace{-1mm}
+  {\small
+  $$P(R \mid K) = \prod_{q \in K \setminus R} \beta_q \prod_{q \in K \cap R} (1-\beta_q)
+    \prod_{q \in R \setminus K} \eta_q \prod_{q \in Q \setminus (R \cup K)} (1-\eta_q),
+    \qquad
+    P(R) = \sum_{K \in \mathcal{K}} P(R \mid K)\, \pi(K)$$
+  }
+
+  \vspace{-1mm}
+  \begin{itemize}
+    \item $\beta_q$ je \textbf{nepažljiva greška}: pitanje je savladano, a odgovor netačan.
+    \item $\eta_q$ je \textbf{srećno pogađanje}: pitanje nije savladano, a odgovor je tačan.
+    \item \textbf{Lokalna nezavisnost}: za dato stanje, odgovori na pitanja su nezavisni.
+    \item Zato odgovori nisu stanja: šum briše deo tragova relacije u podacima.
+  \end{itemize}
+
+  \vfill
+  \begin{block}{U projektu}
+    BLIM je \textbf{generativni model podataka}: po njemu se simuliraju ispitanici. Koristi se
+    poseban slučaj $\beta_q = \eta_q = \tau$ za sva pitanja i $\pi(K) = 1/|\mathcal{K}|$.
+  \end{block}
+\end{frame}
+
+% ================================================================ 5  IITA
+\begin{frame}{IITA: induktivna analiza stabla pitanja}
+  \textbf{Ulaz:} matrica odgovora. \qquad \textbf{Izlaz:} kvazi-poredak.
+
+  \vspace{2mm}
+  \begin{enumerate}
+    \item \textbf{Kontraprimeri} za $i \sqsubseteq j$: broj ispitanika koji su tačno odgovorili
+          na $j$, a na $i$ nisu: $\; b_{ij} = |\{R : i \notin R,\ j \in R\}|$.
+    \item \textbf{Kandidati}: niz kvazi-poredaka $\sqsubseteq_0,\ \sqsubseteq_1,\ \dots$, u
+          kome svaki sadrži prethodni. U $\sqsubseteq_L$ ulaze parovi sa najviše $L$
+          kontraprimera, a parovi koji kvare tranzitivnost se iterativno uklanjaju.
+    \item \textbf{Izbor}: kandidat sa najmanjom merom slaganja
+          $\;\mathrm{diff} = \frac{1}{n(n-1)} \sum_{i \neq j} (b_{ij} - b^*_{ij})^2$, gde je
+          $b^*_{ij}$ očekivani broj kontraprimera pod kandidatom.
+  \end{enumerate}
+
+  \vspace{1mm}
+  Varijante se razlikuju po procenitelju $b^*_{ij}$: originalna ($v = 3$), korigovana
+  ($v = 2$) i minimizovana korigovana ($v = 1$).
+
+  \vfill
+  \begin{block}{Cena}
+    Mera slaganja računa se za svakog kandidata nad svih $n(n-1)$ uređenih parova, a broj
+    prolaza se unapred ne zna. Najtačnija varijanta ($v = 1$) uz to za svakog kandidata rešava i
+    minimizaciju.
+  \end{block}
+\end{frame}
+
+% ================================================================ 6  ML postavka
+\begin{frame}{Izvođenje relacije kao zadatak mašinskog učenja}
+  \vspace{-2mm}
+  \begin{center}
+    \scalebox{0.72}{\input{slike/formulacija}}
+  \end{center}
+
+  \vspace{-2mm}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \small
+      \begin{itemize}
+        \item \textbf{Ulaz}: matrica odgovora, $N \times n$.
+        \item \textbf{Izlaz}: verovatnoća da je $i \sqsubseteq j$, za svaki uređeni par
+              $i \neq j$ --- \textbf{binarna klasifikacija po paru}.
+        \item \textbf{Tačan izlaz}: puno tranzitivno zatvorenje. Jednoznačno je i uz
+              ekvivalentna pitanja, a istog je oblika kao izlaz IITA.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \small
+      \begin{itemize}
+        \item \textbf{Gubitak}: binarna unakrsna entropija po ćeliji, sa težinom pozitivne
+              klase.
+        \item \textbf{Nadgledano učenje} na simulacijama: cena se plaća jednom, pri
+              obučavanju; izvođenje je jedan prolaz.
+        \item \textbf{Simetrije}: redosled ispitanika ne menja izlaz, redosled pitanja ga
+              permutuje; $N$ i $n$ su proizvoljni.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 7  podaci
+\begin{frame}{Podaci}
+  Za stvarne podatke tačna relacija nije poznata. Zato se podaci \textbf{generišu}, pa je tačan
+  izlaz poznat za svaki uzorak.
+
+  \vspace{3mm}
+  \begin{center}
+    \scalebox{0.86}{\input{slike/generator}}
+  \end{center}
+
+  \vspace{1mm}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \small
+      \textbf{Po uzorku}
+      \begin{itemize}
+        \item broj pitanja $n$ od 2 do 10, češće veći testovi
+        \item $\delta \sim \mathcal{N}(0{,}16;\ 0{,}06)$, odsečeno na $[0;\ 0{,}3]$
+              {\scriptsize (Sargin i Ünlü, 2009)}
+        \item $\tau \in \{0{,}03;\ 0{,}05;\ 0{,}08;\ 0{,}10;\ 0{,}15;\ 0{,}20\}$
+        \item $N \in \{50,\ 100,\ 200,\ 400,\ 800,\ 1\,600\}$
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \small
+      \textbf{Skup podataka}
+      \begin{itemize}
+        \item 80\,000 uzoraka, podela $70 : 20 : 10$
+        \item simulacija: \texttt{simu} iz biblioteke \texttt{learning\_spaces}
+        \item kod 10 pitanja 75\,\% relacija ima ekvivalentna pitanja
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 8  model: parovi
+\begin{frame}{Model: od odgovora do parova pitanja}
+  \vspace{-2mm}
+  \begin{center}
+    \scalebox{0.8}{\input{slike/parovi}}
+  \end{center}
+
+  \vspace{-1mm}
+  \small
+  \begin{itemize}
+    \item Ispitanici su skup, pa se \textbf{usrednjava} preko njih: ne zavisi od redosleda ni
+          od broja ispitanika.
+    \item Veza je u tome šta je \emph{isti} ispitanik uradio na oba pitanja, pa se statistika
+          računa \textbf{po paru}, među ispitanicima koji su odgovorili na oba.
+    \item Svaka attention glava $h$ uči svoju $2 \times 2$ matricu $c^{(h)}$ i pravi matricu
+          parova $S^{(h)}$.
+  \end{itemize}
+
+  \vfill
+  \begin{block}{Veza sa IITA}
+    Za $c_{01} = -1$ i ostale koeficijente nula: $\;S_{ij} = -P_{ij}(0,1) = -b_{ij}/N$, tj.
+    stopa kontraprimera. Model polazi od iste statistike kao IITA i uči kako da je kombinuje.
+  \end{block}
+\end{frame}
+
+% ================================================================ 9  model: tok
+\begin{frame}{Model: arhitektura i obučavanje}
+  \begin{columns}[c]
+    \begin{column}{0.43\textwidth}
+      \centering
+      \resizebox{\linewidth}{!}{\input{slike/arhitektura}}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \small
+      \begin{itemize}
+        \item \textbf{Token je pitanje}: $t_i = \sum_a P_i(a)\, E[a]$, prosečan
+              \emph{embedding} vektor odgovora na to pitanje.
+        \item $S^{(h)}$ je \textbf{bias na attention logite} svake glave,
+              $\mathrm{softmax}_j\bigl(q_i^\top k_j / \sqrt{d_k} + S^{(h)}_{ij}\bigr)$,
+              i ulaz glave nad parovima.
+        \item \textbf{Bez pozicionog kodiranja}: model je ekvivarijantan po pitanjima i prima
+              proizvoljan broj pitanja.
+        \item $d = 256$, 8 glava, 3 sloja; oko 1,32 miliona parametara.
+        \item Adam, stopa učenja $6{,}62 \cdot 10^{-4}$, \emph{batch} veličina 128, 200 epoha.
+              Zadržava se model sa najmanjim gubitkom na validaciji.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 10  evaluacija
+\begin{frame}{Evaluacija}
+  \begin{itemize}
+    \item \textbf{Test skup}: \rez{eval/uzorci} uzoraka koje model nije video.
+    \item \textbf{Poređenje} sa sve tri varijante IITA (\texttt{learning\_spaces}) na
+          \textbf{istim} uzorcima. IITA dobija samo stvarne odgovore, bez dopune.
+    \item \textbf{Metrike} prema punom tranzitivnom zatvorenju, po uzorku, pa makro prosek:
+          \begin{itemize}
+            \item F1 mera;
+            \item Hamingov gubitak --- udeo ćelija van dijagonale u kojima se izlaz razlikuje
+                  od tačnog.
+          \end{itemize}
+    \item \textbf{Vreme}: oba postupka rade na istom procesoru.
+  \end{itemize}
+
+  \vfill
+  {\footnotesize Domet poređenja vremena: IITA se uzima iz biblioteke pisane u Pythonu, a model
+  računa kroz optimizovane rutine biblioteke PyTorch.}
+\end{frame}
+
+% ================================================================ 11  rezultati: ukupno
+\begin{frame}{Rezultati}
+  \begin{center}
+    \begin{tabular}{l cccc}
+      \toprule
+      \textbf{metoda} & \textbf{F1} & \textbf{Hamingov gubitak} & \textbf{vreme (s)}
+        & \textbf{po uzorku (ms)} \\
+      \midrule
+      IITA, $v = 1$ & \rez{ukupno/iita1/f1} & \rez{ukupno/iita1/ham} & \rez{ukupno/iita1/s}
+        & \rez{ukupno/iita1/ms} \\
+      IITA, $v = 2$ & \rez{ukupno/iita2/f1} & \rez{ukupno/iita2/ham} & \rez{ukupno/iita2/s}
+        & \rez{ukupno/iita2/ms} \\
+      IITA, $v = 3$ & \rez{ukupno/iita3/f1} & \rez{ukupno/iita3/ham} & \rez{ukupno/iita3/s}
+        & \rez{ukupno/iita3/ms} \\
+      \midrule
+      model         & \rez{ukupno/model/f1} & \rez{ukupno/model/ham} & \rez{ukupno/model/s}
+        & \rez{ukupno/model/ms} \\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+
+  \vspace{2mm}
+  {\small Test skup sa 50--1\,600 ispitanika po uzorku; \rez{eval/uzorci} uzoraka. Veća F1
+  mera i manji Hamingov gubitak su bolji.}
+  \akoRez{ukupno/napomena}{\par\vspace{1mm}{\footnotesize \rez{ukupno/napomena}}}{}
+
+  \vfill
+  \begin{block}{}
+    \rez{ukupno/poruka}
+  \end{block}
+\end{frame}
+
+% ================================================================ 12  rezultati: po N
+\begin{frame}{Rezultati po broju ispitanika}
+  \begin{center}
+  \akoRez{poN/f1/model}{%
+    \begin{tikzpicture}
+      \begin{groupplot}[
+          group style = {group size = 2 by 1, horizontal sep = 16mm},
+          width = 5.6cm, height = 2.8cm, scale only axis,
+          xmode = log, log basis x = 2,
+          xtick = {50, 100, 200, 400, 800, 1600},
+          xticklabels = {50, 100, 200, 400, 800, 1\,600},
+          xmin = 40, xmax = 2000,
+          xlabel = {broj ispitanika $N$},
+          label style = {font = \scriptsize},
+          tick label style = {font = \scriptsize},
+          title style = {font = \small, yshift = -1mm},
+          yticklabel style = {/pgf/number format/.cd, fixed, precision = 2, use comma},
+          grid = major, grid style = {gray!25, line width = 0.3pt},
+          axis line style = {gray!60}, tick style = {gray!60},
+          legend style = {font = \scriptsize, draw = none, legend columns = 4,
+                          /tikz/every even column/.append style = {column sep = 4mm}},
+        ]
+        % legenda samo iz levog panela; desni bi je pregazio praznom
+        \nextgroupplot[title = {F1 mera}, legend to name = legendaPoN]
+          \rezKriva{krivaIITAa}{poN/f1/iita1}
+          \rezKriva{krivaIITAb}{poN/f1/iita2}
+          \rezKriva{krivaIITAc}{poN/f1/iita3}
+          \rezKriva{krivaModel}{poN/f1/model}
+          \addlegendimage{krivaIITAa}\addlegendentry{IITA, $v = 1$}
+          \addlegendimage{krivaIITAb}\addlegendentry{IITA, $v = 2$}
+          \addlegendimage{krivaIITAc}\addlegendentry{IITA, $v = 3$}
+          \addlegendimage{krivaModel}\addlegendentry{model}
+        \nextgroupplot[title = {Hamingov gubitak}]
+          \rezKriva{krivaIITAa}{poN/ham/iita1}
+          \rezKriva{krivaIITAb}{poN/ham/iita2}
+          \rezKriva{krivaIITAc}{poN/ham/iita3}
+          \rezKriva{krivaModel}{poN/ham/model}
+      \end{groupplot}
+    \end{tikzpicture}
+
+    \vspace{1mm}
+    \ref{legendaPoN}%
+  }{%
+    \dodajBlok{0.8\textwidth}{4.2cm}{F1 mera i Hamingov gubitak po broju ispitanika, sve četiri
+      metode\\ izvor: \texttt{eval\_iita.py}, \texttt{*\_by\_students.csv}}%
+  }
+  \end{center}
+
+  \vspace{1mm}
+  {\small Manje ispitanika znači manje kontraprimera uz isti šum, pa je zadatak teži za obe
+  metode.}
+
+  \vfill
+  \begin{block}{}
+    \rez{poN/poruka}
+  \end{block}
+\end{frame}
+
+% ================================================================ 13  ogranicenja
+\begin{frame}{Ograničenja}
+  \begin{itemize}
+    \item \textbf{Samo simulirani podaci} iz poznatog generatora. Ponašanje na odgovorima
+          stvarnih ispitanika nije ispitano.
+    \item \textbf{Jednostavan šum}: jedna stopa $\tau \le 0{,}20$ za sva pitanja. U punom BLIM-u
+          $\beta_q$ i $\eta_q$ se razlikuju po pitanju.
+    \item \textbf{Najviše 10 pitanja} u obučavanju. Arhitektura prima više, ali simulacija
+          nabraja sva stanja, a njih može biti do $2^n$.
+    \item \textbf{Šema relacija nije reprezentativna}: kod većih testova preovlađuju velike
+          relacije sa ekvivalentnim pitanjima {\footnotesize (Schrepp i Ünlü, 2015)}.
+    \item \textbf{Izlaz nije kvazi-poredak po konstrukciji}: o svakom paru se odlučuje posebno.
+          IITA to garantuje.
+    \item Jedno seme; hiperparametri nisu posebno podešavani za ovaj model.
+  \end{itemize}
+\end{frame}
+
+% ================================================================ 14  sledeci koraci
+\begin{frame}{Sledeći koraci}
+  \begin{enumerate}
+    \item \textbf{Broj ispitanika kao ulaz} ($\log N$ na tokenu pitanja). Udeli ne pokazuju
+          koliko su pouzdani: 4\,\% od 50 su dva ispitanika. Podržano u kodu; sledi obučavanje
+          i poređenje po $N$.
+    \item \textbf{Nedostajući odgovori.} Statistika para već broji samo postojeće odgovore;
+          treba ih uvesti u generator i obučavanje. Korišćena implementacija IITA prima samo
+          potpune podatke.
+    \item \textbf{Pun BLIM}: $\beta_q$ i $\eta_q$ po pitanju, i jači šum.
+    \item \textbf{Više pitanja} (do 30): generator koji ne nabraja sva stanja.
+    \item \textbf{Složenost strukture znanja}: mera (kandidat je $\log_2 |\mathcal{K}|$) i
+          raspodela skupa podataka po njoj; reprezentativnije uzorkovanje kvazi-poredaka.
+    \item \textbf{Spoljni i stvarni podaci}: spoljni simulirani skup sa nedostajućim odgovorima
+          i šumom po pitanju, pa stvarni testovi.
+  \end{enumerate}
+\end{frame}
+
+% ================================================================ 15  zakljucak
+\begin{frame}{Zaključak}
+  \begin{itemize}
+    \item Izvođenje relacije preduslova postavljeno je kao \textbf{binarna klasifikacija
+          parova pitanja}, uz nadgledano učenje na BLIM simulacijama.
+    \item Model ima ugrađene simetrije problema i radi nad \textbf{statistikama parova},
+          istim od kojih polazi IITA, za proizvoljan broj ispitanika i pitanja.
+    \item \rez{zakljucak/rezultat}
+    \item Primena na stvarnim testovima čeka nedostajuće odgovore, pun BLIM i stvarne podatke.
+  \end{itemize}
+\end{frame}
+
+% ================================================================ 16
+\begin{frame}[plain]
+  \begin{center}
+    \vfill
+    {\Large Hvala na pažnji.}
+    \vfill
+  \end{center}
+\end{frame}
+
+% ================================================================ REZERVNI SLAJDOVI
+% Posle "Hvala", samo za pitanja. Ne ulaze u broj slajdova u podnozju.
+\appendix
+
+% ---------------------------------------------------------------- R1
+\begin{frame}{Rezerva: zašto statistika po paru}
+  Dva skupa odgovora na 4 pitanja; u svakom polovina ispitanika ima prvi, a polovina drugi
+  obrazac.
+
+  \vspace{3mm}
+  \begin{center}
+    \begin{tabular}{l cc c}
+      \toprule
+      & \textbf{obrasci} & \textbf{udeo tačnih po pitanju} & $P_{AB}(1,1)$ \\
+      \midrule
+      skup X & $1100$, $0011$ & 0,5 za svako pitanje & 0,5 \\
+      skup Y & $1010$, $0101$ & 0,5 za svako pitanje & 0 \\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+
+  \vspace{3mm}
+  \begin{itemize}
+    \item Po pitanju su X i Y isti, pa bi model koji usrednjava samo po pitanju za oba dao isti
+          izlaz. Ipak, u X zajedno idu pitanja $A$ i $B$, a u Y pitanja $A$ i $C$.
+    \item Razliku nosi samo statistika po paru, jer se za oba pitanja uzima \emph{isti}
+          ispitanik.
+    \item Zato $S_{ij}$ ide i u glavu nad parovima: kad su svi tokeni isti, samo $S_{ij}$
+          razlikuje parove. Slučaj je pokriven testom u \texttt{tests/test\_model.py}.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- R2
+\begin{frame}{Rezerva: ablacija ulaza}
+  Naivni ulaz: kolona odgovora ide kroz linearnu projekciju, $t_i = \sum_{s} x_{si} W_s$. Svaki
+  ispitanik ima svoju težinu.
+
+  \begin{itemize}
+    \item Broj ispitanika je \textbf{fiksiran arhitekturom}, a redosled ispitanika menja ulaz.
+    \item $500 \cdot 256 = 128\,000$ ulaznih parametara, naspram $2 \cdot 256 + 8 \cdot 4 = 544$.
+  \end{itemize}
+
+  \vspace{2mm}
+  \begin{center}
+    \footnotesize
+    \begin{tabular}{l ccc}
+      \toprule
+      \textbf{ulaz} & \textbf{F1} & \textbf{Hamingov gubitak} & \textbf{najmanji gubitak
+        (validacija)} \\
+      \midrule
+      linearni, sa pozicionim kodiranjem & 0,971 & 0,013 & 0,0625 (62.\ epoha) \\
+      linearni, bez pozicionog kodiranja & 0,964 & 0,016 & 0,0802 (39.\ epoha) \\
+      statistike parova                  & \textbf{0,998} & \textbf{0,001}
+        & \textbf{0,0065} (194.\ epoha) \\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+
+  \vspace{1mm}
+  {\footnotesize Isti hiperparametri; drugi generator relacija (parcijalni poreci), tačno 500
+  ispitanika; 8\,000 test uzoraka; IITA $v=1$ na istim uzorcima 0,911. Linearni ulaz
+  preprilagođava: gubitak na validaciji staje posle 40--60 epoha.}
+\end{frame}
+
+% ---------------------------------------------------------------- R3
+\begin{frame}{Rezerva: drugi generator relacija}
+  Model se primenjuje na skup čije su relacije \textbf{parcijalni poreci} drugog generatora:
+  bez ekvivalentnih pitanja, sa drugačijom raspodelom broja implikacija. I šum je drugačiji:
+  $\beta \ne \eta$ ($\beta \approx 0{,}10$, $\eta \approx 0{,}05$). Tačno 500 ispitanika; model
+  ovakve podatke nije video.
+
+  \vspace{4mm}
+  \begin{center}
+    \begin{tabular}{l cc}
+      \toprule
+      \textbf{metoda} & \textbf{F1} & \textbf{Hamingov gubitak} \\
+      \midrule
+      IITA, $v = 1$ & \rez{gen/iita1/f1} & \rez{gen/iita1/ham} \\
+      model         & \rez{gen/model/f1} & \rez{gen/model/ham} \\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+
+  \vspace{2mm}
+  {\small \rez{gen/uzorci} test uzoraka. Proverava se da li model uči relaciju, a ne
+  osobine jednog generatora.}
+\end{frame}
+
+% ---------------------------------------------------------------- R4
+\begin{frame}{Rezerva: krive obučavanja}
+  \begin{center}
+    % levi panel (gubitak) slike koju pravi scripts/train.py; F1 i Haming su na njoj ravni
+    \includegraphics[height=0.62\textheight]{slike/krive_obucavanja}
+  \end{center}
+
+  \vfill
+  {\small Gubitak po epohi; \emph{Train} = obučavanje, \emph{Val} = validacija. Posle oko
+  100.\ epohe gubitak na validaciji blago raste, a na obučavanju i dalje opada. Zadržava se
+  model iz epohe sa najmanjim gubitkom na validaciji (\rez{krive/epoha}.~epoha).}
+\end{frame}
+
+% ---------------------------------------------------------------- R5
+\begin{frame}{Rezerva: kakve relacije generator pravi}
+  \begin{center}
+    \footnotesize
+    \begin{tabular}{c cccc}
+      \toprule
+      \textbf{pitanja} & \textbf{implikacija (prosek / najviše)}
+        & \textbf{prazna} & \textbf{sa ekvivalentnim} & \textbf{udeo uzoraka} \\
+      \midrule
+      2  & 0,3 / 2   & 69,3\,\% & 3,1\,\%  & 2,3\,\%  \\
+      4  & 2,5 / 12  & 16,4\,\% & 18,1\,\% & 6,6\,\%  \\
+      6  & 8,5 / 30  & 3,5\,\%  & 40,1\,\% & 11,0\,\% \\
+      8  & 21,0 / 56 & 1,0\,\%  & 61,8\,\% & 15,6\,\% \\
+      10 & 42,5 / 90 & 0,7\,\%  & 75,4\,\% & 20,1\,\% \\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+
+  \vspace{2mm}
+  \begin{itemize}
+    \item Šema je kalibrisana za 9 pitanja: mali testovi su često prazni, a kod velikih
+          preovlađuju relacije sa ekvivalentnim pitanjima.
+    \item Autori šeme ocenjuju da precenjuje kvazi-poretke sa mnogo implikacija; zato je
+          reprezentativnije uzorkovanje među sledećim koracima.
+  \end{itemize}
+
+  \vfill
+  {\footnotesize Izvor: kartica skupa podataka
+  \texttt{kst\_dataset\_2-10items\_50-1600students\_80k\_weighted\_daks.md} (svih 80\,000
+  uzoraka; prikazan je svaki drugi broj pitanja).}
+\end{frame}
+
+\end{document}

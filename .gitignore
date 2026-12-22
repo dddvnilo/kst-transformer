@@ -34,3 +34,15 @@ Thumbs.db
 
 # Personal notes
 notes/
+
+# LaTeX build files (presentation); the PDF stays trackable
+presentation/*.aux
+presentation/*.log
+presentation/*.nav
+presentation/*.out
+presentation/*.snm
+presentation/*.toc
+presentation/*.vrb
+presentation/*.synctex.gz
+presentation/*.fls
+presentation/*.fdb_latexmk

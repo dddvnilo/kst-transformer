@@ -1,0 +1,26 @@
+% !TEX root = ../prezentacija.tex
+% Generator jednog uzorka: src/util/generate_dataset_util.py, generate_dataset
+\begin{tikzpicture}[
+    box/.style = {draw, rounded corners = 2pt, minimum height = 10mm, text width = 26mm,
+                  align = center, font = \small},
+    opis/.style = {text width = 28mm, align = center, font = \scriptsize, text = black!75},
+    ->, >= Stealth, thick
+  ]
+  \node[box]                   (r) {slučajan\\kvazi-poredak};
+  \node[box, right = 8mm of r] (k) {struktura znanja\\(Birkhof)};
+  \node[box, right = 8mm of k] (o) {simulirani\\odgovori (BLIM)};
+  \node[box, right = 8mm of o] (u) {uzorak\\$(X,\ Y)$};
+
+  \draw (r) -- (k);
+  \draw (k) -- (o);
+  \draw (o) -- (u);
+
+  \node[opis, below = 1.5mm of r]
+       {svaki uređen par sa verovatnoćom $\delta$, pa tranzitivno zatvorenje};
+  \node[opis, below = 1.5mm of k]
+       {sva stanja; svaki ispitanik dobija slučajno stanje, $\pi(K) = 1/|\mathcal{K}|$};
+  \node[opis, below = 1.5mm of o]
+       {svaki odgovor menja se sa verovatnoćom $\tau$: $\beta = \eta = \tau$};
+  \node[opis, below = 1.5mm of u]
+       {$Y$ = puno zatvorenje; dopuna do 1\,600 redova vrednošću $-1$};
+\end{tikzpicture}

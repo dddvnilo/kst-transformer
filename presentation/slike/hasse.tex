@@ -1,0 +1,17 @@
+% !TEX root = ../prezentacija.tex
+% Relacija preduslova polaznog primera: b -> c -> d, a -> d
+% Preuzeto iz prezentacije sa odbrane (pisanje diplomskog/prezentacija/slike/hasse.tex).
+\begin{tikzpicture}[
+    node distance = 12mm,
+    box/.style = {draw, rectangle, minimum width = 8mm, minimum height = 7mm, inner sep = 3pt},
+    ->, >= Stealth, thick
+  ]
+  \node[box] (a) at (0,   0) {$a$};
+  \node[box] (b) at (2,   0) {$b$};
+  \node[box] (c) at (2,   1.4) {$c$};
+  \node[box] (d) at (1,   2.8) {$d$};
+
+  \draw (b) -- (c);
+  \draw (c) -- (d);
+  \draw (a) -- (d);
+\end{tikzpicture}

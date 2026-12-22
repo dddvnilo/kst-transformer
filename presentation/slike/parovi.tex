@@ -1,0 +1,48 @@
+% !TEX root = ../prezentacija.tex
+% Statistika para pitanja (i, j) preko ispitanika: src/kst/model.py, encode_set.
+% Primer je izmisljen i mali: 6 ispitanika, 5 pitanja; i = 2. kolona, j = 4. kolona.
+% Parovi (x_i, x_j) po redovima: (0,0) (1,1) (0,0) (1,0) (0,0) (1,1).
+\begin{tikzpicture}[
+    cel/.style = {minimum size = 4.4mm, inner sep = 0pt, font = \scriptsize},
+    >= Stealth, thick
+  ]
+  % --- matrica odgovora, kolone i i j istaknute ------------------------------
+  \matrix (X) [matrix of math nodes, nodes = {cel, draw = gray!45},
+               column sep = -\pgflinewidth, row sep = -\pgflinewidth,
+               column 2/.style = {nodes = {fill = blue!12}},
+               column 4/.style = {nodes = {fill = blue!12}}] {
+    1 & 0 & 1 & 0 & 0 \\
+    1 & 1 & 1 & 1 & 0 \\
+    0 & 0 & 0 & 0 & 1 \\
+    1 & 1 & 1 & 0 & 1 \\
+    1 & 0 & 0 & 0 & 0 \\
+    1 & 1 & 1 & 1 & 1 \\
+  };
+  \node[font = \footnotesize, above = 0.5mm of X-1-2] {$i$};
+  \node[font = \footnotesize, above = 0.5mm of X-1-4] {$j$};
+  \node[font = \scriptsize, below = 1.5mm of X] {$N$ ispitanika};
+
+  % --- 2x2 tabela para ---------------------------------------------------------
+  \matrix (P) [matrix of math nodes,
+               nodes = {minimum width = 9mm, minimum height = 5.5mm, inner sep = 0pt,
+                        font = \scriptsize, draw = gray!45},
+               column sep = -\pgflinewidth, row sep = -\pgflinewidth,
+               right = 17mm of X] {
+    3/6 & |[fill = red!15]| 0 \\
+    1/6 & 2/6 \\
+  };
+  \node[font = \scriptsize, above = 0.5mm of P-1-1] {$x_j = 0$};
+  \node[font = \scriptsize, above = 0.5mm of P-1-2] {$x_j = 1$};
+  \node[font = \scriptsize, left  = 0.5mm of P-1-1] {$x_i = 0$};
+  \node[font = \scriptsize, left  = 0.5mm of P-2-1] {$x_i = 1$};
+  \node[font = \scriptsize, below = 1.5mm of P, align = center] (Popis)
+       {$P_{ij}(a, b)$\\[0.5mm]
+        {\color{red!70!black}$P_{ij}(0,1)$: kontraprimeri za $i \sqsubseteq j$}};
+
+  \draw[->] (X.east) -- ++(6mm, 0);
+
+  % --- matrica parova ----------------------------------------------------------
+  \node[font = \small, right = 12mm of P] (S)
+       {$S^{(h)}_{ij} = \displaystyle\sum_{a,b} P_{ij}(a,b)\, c^{(h)}_{ab}$};
+  \draw[->] (P.east) -- (S.west);
+\end{tikzpicture}

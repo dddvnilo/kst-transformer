@@ -1,0 +1,83 @@
+% !TEX root = prezentacija.tex
+% =============================================================================
+% REZULTATI - jedino mesto na kome se u prezentaciji upisuju brojevi rezultata.
+% =============================================================================
+%
+% Dok kljuc nije postavljen, slajd prikazuje crveno DODAJ (u tabeli i tekstu) ili crveni
+% isprekidan okvir (na mestu grafika). Tekst slajdova ne zavisi od rezultata: sve sto od njih
+% zavisi je ovde.
+%
+% Upis: skinuti % na pocetku linije i upisati vrednost.
+%   - tabele i tekst: decimalni ZAREZ, kao tekst, npr. {0,963}
+%   - grafici:        decimalna TACKA u koordinatama, npr. {(50,0.864) (100,0.944)}
+%                     (zarez na osama dodaje pgfplots)
+%
+% Izvor: scripts/eval_iita.py za konacni model - promenljiv broj ispitanika, BEZ broja
+% ispitanika kao ulaza (commit b991825):
+%   checkpoints/10items_closure_set_encoder_daks_variable_n/
+%     best_10items_50-1600students_80k_weighted_daks_200epochs_closure_set_encoder.pt
+% ceo skup za testiranje, --device cpu, sve na istom racunaru:
+%   iita_comparison_<checkpoint>_summary.csv      -> ukupno/*
+%   iita_comparison_<checkpoint>_by_students.csv  -> poN/*
+% Vreme po uzorku (ms) = vreme (s) / broj uzoraka * 1000.
+
+% Upisano 2026-12-22. Evaluacija pokrenuta na ovom racunaru (commit f01d88c); dataset
+% ponovo generisan (seme 42) i kartica u data/ se poklapa sa onom iz commita b991825.
+% Metrike su do 4. decimale iste kao u commitovanom eval/ sa drugog racunara; razlikuje se
+% samo vreme.
+
+% --- evaluacija -------------------------------------------------------------
+\postavi{eval/uzorci}{8\,000}
+
+% --- sl. Rezultati: ukupno ----------------------------------------------------
+% izvor: checkpoints/10items_closure_set_encoder_daks_variable_n/eval_8000/*_summary.csv
+\postavi{ukupno/iita1/f1}{0,838}   \postavi{ukupno/iita1/ham}{0,092}   \postavi{ukupno/iita1/s}{155,2}   \postavi{ukupno/iita1/ms}{19,4}
+\postavi{ukupno/iita2/f1}{0,837}   \postavi{ukupno/iita2/ham}{0,090}   \postavi{ukupno/iita2/s}{142,1}   \postavi{ukupno/iita2/ms}{17,8}
+\postavi{ukupno/iita3/f1}{0,690}   \postavi{ukupno/iita3/ham}{0,179}   \postavi{ukupno/iita3/s}{136,7}   \postavi{ukupno/iita3/ms}{17,1}
+\postavi{ukupno/model/f1}{\textbf{0,963}}   \postavi{ukupno/model/ham}{\textbf{0,015}}   \postavi{ukupno/model/s}{\textbf{3,4}}   \postavi{ukupno/model/ms}{\textbf{0,4}}
+%
+% Napomena ispod tabele (opciono). Provera skriptom iz scratchpad-a (vidi presentation_misc.md,
+% sek. 6): IITA v=2 i v=3 padaju (sys.exit) na 7 uzoraka, svi sa N = 50; eval_iita.py ih
+% izbacuje iz njihovog proseka. Model na istom podskupu: F1 0,9631, Haming 0,0145 - isto.
+\postavi{ukupno/napomena}{IITA $v = 2$ i $v = 3$ ne daju izlaz za 7 uzoraka sa $N = 50$
+  (nijedan kontraprimer za neko pitanje), pa ti uzorci nisu u njihovom proseku. Model bez njih
+  ima iste vrednosti.}
+%
+% Jedna recenica ispod tabele - glavni nalaz:
+\postavi{ukupno/poruka}{Model je tačniji od sve tri varijante IITA: F1 mera 0,963 prema
+  najviše 0,838, a Hamingov gubitak je oko šest puta manji. Ceo test skup obradi oko 40 puta
+  brže.}
+
+% --- sl. Rezultati: po broju ispitanika ----------------------------------------
+% izvor: eval_8000/*_by_students.csv
+% Redosled tacaka: N = 50, 100, 200, 400, 800, 1600.
+\postavi{poN/f1/iita1}{(50,0.7504) (100,0.8025) (200,0.8558) (400,0.8725) (800,0.8665) (1600,0.8818)}
+\postavi{poN/f1/iita2}{(50,0.7462) (100,0.7997) (200,0.8538) (400,0.8725) (800,0.8684) (1600,0.8830)}
+\postavi{poN/f1/iita3}{(50,0.6480) (100,0.6712) (200,0.6842) (400,0.7173) (800,0.6966) (1600,0.7237)}
+\postavi{poN/f1/model}{(50,0.8643) (100,0.9441) (200,0.9804) (400,0.9939) (800,0.9973) (1600,0.9984)}
+\postavi{poN/ham/iita1}{(50,0.1236) (100,0.1074) (200,0.0875) (400,0.0790) (800,0.0781) (1600,0.0732)}
+\postavi{poN/ham/iita2}{(50,0.1243) (100,0.1074) (200,0.0868) (400,0.0767) (800,0.0736) (1600,0.0705)}
+\postavi{poN/ham/iita3}{(50,0.2026) (100,0.1897) (200,0.1726) (400,0.1621) (800,0.1800) (1600,0.1668)}
+\postavi{poN/ham/model}{(50,0.0516) (100,0.0222) (200,0.0089) (400,0.0026) (800,0.0013) (1600,0.0007)}
+%
+\postavi{poN/poruka}{Model je bolji pri svakom $N$. IITA se od 400 ispitanika zadržava na F1
+  oko 0,88; model sa 100 ispitanika već ima 0,944, a sa 1\,600 ima 0,998.}
+
+% --- sl. Zakljucak --------------------------------------------------------------
+% Jedna recenica o rezultatu:
+\postavi{zakljucak/rezultat}{Na simuliranim podacima model je \textbf{tačniji od IITA} pri
+  svakom broju ispitanika (F1 0,963 prema 0,838) i oko 40 puta brži.}
+
+% --- rezervni sl. Drugi generator relacija ----------------------------------------
+% Konacni model na test skupu kst_dataset_2-10items_80k_weighted.npz (parcijalni poreci,
+% N = 500; model ga nije video ni u jednom obliku).
+% izvor: eval_ood_legacy_dataset/*_summary.csv
+\postavi{gen/uzorci}{8\,000}
+\postavi{gen/iita1/f1}{0,911}   \postavi{gen/iita1/ham}{0,032}
+\postavi{gen/model/f1}{\textbf{0,992}}   \postavi{gen/model/ham}{\textbf{0,005}}
+
+% --- rezervni sl. Krive obucavanja -------------------------------------------------
+% Slika: slike/krive_obucavanja.png = levi panel (gubitak) iz
+% checkpoints/10items_closure_set_encoder_daks_variable_n/training_curves_..._variable_n.png
+% Epoha najmanjeg gubitka na validaciji (iz checkpointa: epoch = 99):
+\postavi{krive/epoha}{99}

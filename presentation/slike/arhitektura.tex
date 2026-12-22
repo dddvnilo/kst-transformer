@@ -1,0 +1,30 @@
+% !TEX root = ../prezentacija.tex
+% Put podataka kroz model ("set" ulazni enkoder): src/kst/model.py, KSTTransformer.forward
+\begin{tikzpicture}[
+    box/.style  = {draw, rectangle, minimum width = 50mm, minimum height = 7mm,
+                   align = center, inner sep = 2.5pt, font = \small},
+    side/.style = {draw, rectangle, minimum height = 7mm, align = center, inner sep = 2.5pt,
+                   font = \small},
+    dim/.style  = {right, font = \scriptsize, text = black!70},
+    ->, >= Stealth, thick,
+    node distance = 6.5mm
+  ]
+  \node[box] (ulaz) {matrica odgovora $X$};
+  \node[box, below = of ulaz] (stat) {udeli po pitanju $P_i$ i po paru $P_{ij}$};
+  \node[box, below = of stat] (tok)  {tokeni pitanja $t_i$};
+  \node[box, below = of tok]  (enk)  {enkoder, 3 sloja};
+  \node[box, below = of enk]  (gl)   {glava nad parovima $[h_i,\ h_j,\ S_{ij}]$};
+  \node[box, below = of gl]   (izl)  {matrica logita};
+
+  \node[side, right = 9mm of enk] (S) {$S^{(h)}$};
+
+  \draw (ulaz) -- node[dim] {$N \times n$}         (stat);
+  \draw (stat) -- (tok);
+  \draw (tok)  -- node[dim] {$n \times d$}         (enk);
+  \draw (enk)  -- node[dim] {$n \times d$}         (gl);
+  \draw (gl)   -- node[dim] {$n \times n$}         (izl);
+
+  \draw (stat.east) -| (S.north);
+  \draw[dashed] (S) -- node[above, font = \scriptsize] {bias} (enk);
+  \draw[dashed] (S.south) |- (gl.east);
+\end{tikzpicture}

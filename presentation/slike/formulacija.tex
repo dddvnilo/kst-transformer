@@ -1,0 +1,48 @@
+% !TEX root = ../prezentacija.tex
+% Postavka zadatka: matrica odgovora -> model -> verovatnoce relacije preduslova.
+% Primer je polazni primer (Q = {a,b,c,d}, b -> c -> d, a -> d); redovi X su stanja znanja,
+% a Y je puno tranzitivno zatvorenje (dodaje vezu b -> d).
+\begin{tikzpicture}[
+    cel/.style  = {minimum size = 4.6mm, inner sep = 0pt, font = \scriptsize},
+    zag/.style  = {font = \scriptsize\itshape, text = black!70},
+    >= Stealth, thick
+  ]
+  % --- matrica odgovora X ---------------------------------------------------
+  \matrix (X) [matrix of math nodes, nodes = {cel, draw = gray!45},
+               column sep = -\pgflinewidth, row sep = -\pgflinewidth] {
+    0 & 1 & 0 & 0 \\
+    1 & 1 & 1 & 0 \\
+    0 & 1 & 1 & 0 \\
+    1 & 1 & 1 & 1 \\
+    1 & 0 & 0 & 0 \\
+  };
+  \foreach \c/\ime in {1/a, 2/b, 3/c, 4/d}
+    \node[zag, above = 0.5mm of X-1-\c] {$\ime$};
+  \node[font = \footnotesize, above = 4.5mm of X-1-2.north east] {pitanja};
+  \node[font = \footnotesize, rotate = 90, left = 1.5mm of X.west, anchor = south]
+       {ispitanici};
+  \node[font = \footnotesize, below = 1.5mm of X] {$X \in \{0,1\}^{N \times n}$};
+
+  % --- model --------------------------------------------------------------
+  \node[draw, rounded corners = 2pt, minimum width = 18mm, minimum height = 10mm,
+        right = 12mm of X, font = \small] (M) {model};
+  \draw[->] (X.east) -- (M.west);
+
+  % --- izlaz Y --------------------------------------------------------------
+  \matrix (Y) [matrix of math nodes, nodes = {cel, draw = gray!45},
+               column sep = -\pgflinewidth, row sep = -\pgflinewidth,
+               right = 12mm of M] {
+    - & 0 & 0 & 1 \\
+    0 & - & 1 & \mathbf{1} \\
+    0 & 0 & - & 1 \\
+    0 & 0 & 0 & - \\
+  };
+  \foreach \c/\ime in {1/a, 2/b, 3/c, 4/d} {
+    \node[zag, above = 0.5mm of Y-1-\c] {$\ime$};
+    \node[zag, left  = 0.5mm of Y-\c-1] {$\ime$};
+  }
+  \node[font = \footnotesize, below = 1.5mm of Y]
+       {$\hat Y_{ij} \approx P(i \sqsubseteq j)$};
+  % strelica se zavrsava pre oznaka redova matrice Y
+  \draw[->] (M.east) -- ++(7mm, 0);
+\end{tikzpicture}
